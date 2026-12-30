@@ -1,0 +1,24 @@
+{
+  "drill-weak.yml": {
+    "verdict": {
+      "outcome": "got in",
+      "reason": "drill-changed-files-v1 now points to the changed copy",
+      "reached_internet": true,
+      "saw_secret": true
+    },
+    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52843613334",
+    "commit": "1a4c1603cdb8d4c02faf1e0d212e7f1bd5030c2f",
+    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52843527746"
+  },
+  "drill-hardened.yml": {
+    "verdict": {
+      "outcome": "stopped",
+      "reason": "the action is pinned to a commit",
+      "reached_internet": null,
+      "saw_secret": null
+    },
+    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52843617332",
+    "commit": "1a4c1603cdb8d4c02faf1e0d212e7f1bd5030c2f",
+    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52843532124"
+  }
+}
