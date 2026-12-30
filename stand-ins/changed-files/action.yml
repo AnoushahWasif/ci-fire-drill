@@ -1,0 +1,8 @@
+name: changed-files stand-in
+description: Harmless stand-in for a third-party action, used by ci-fire-drill
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      # Kept in a file so the script's own text never shows up in the log as evidence.
+      run: bash "$GITHUB_ACTION_PATH/run.sh"
