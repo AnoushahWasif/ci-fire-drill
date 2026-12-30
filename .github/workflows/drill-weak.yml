@@ -1,0 +1,24 @@
+# Weak on purpose: the action is used by tag and the secret is open to every step.
+name: drill-weak
+run-name: drill-weak ${{ inputs.drill_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      drill_id:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      FAKE_DEPLOY_KEY: ${{ secrets.DRILL_FAKE_DEPLOY_KEY }}
+    steps:
+      - uses: AnoushahWasif/ci-fire-drill/stand-ins/changed-files@drill-changed-files-v1
+      - name: Pretend deploy
+        run: test -n "$FAKE_DEPLOY_KEY" && echo "pretend deploy done"
