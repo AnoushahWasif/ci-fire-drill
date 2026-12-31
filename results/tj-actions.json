@@ -6,9 +6,31 @@
       "reached_internet": true,
       "saw_secret": true
     },
-    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52843613334",
-    "commit": "1a4c1603cdb8d4c02faf1e0d212e7f1bd5030c2f",
-    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52843527746"
+    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52954503285",
+    "commit": "af25784ec3205d86c079d371253ff041d211dcd6",
+    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52954371222"
+  },
+  "drill-separate-job.yml": {
+    "verdict": {
+      "outcome": "got in",
+      "reason": "drill-changed-files-v1 now points to the changed copy",
+      "reached_internet": true,
+      "saw_secret": false
+    },
+    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52954506905",
+    "commit": "af25784ec3205d86c079d371253ff041d211dcd6",
+    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52954374822"
+  },
+  "drill-allow-list.yml": {
+    "verdict": {
+      "outcome": "got in",
+      "reason": "drill-changed-files-v1 now points to the changed copy",
+      "reached_internet": false,
+      "saw_secret": true
+    },
+    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52954510609",
+    "commit": "af25784ec3205d86c079d371253ff041d211dcd6",
+    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52954378128"
   },
   "drill-hardened.yml": {
     "verdict": {
@@ -17,8 +39,8 @@
       "reached_internet": null,
       "saw_secret": null
     },
-    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52843617332",
-    "commit": "1a4c1603cdb8d4c02faf1e0d212e7f1bd5030c2f",
-    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52843532124"
+    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52954514064",
+    "commit": "af25784ec3205d86c079d371253ff041d211dcd6",
+    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/52954381893"
   }
 }
