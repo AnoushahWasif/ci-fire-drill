@@ -12,7 +12,12 @@ SECRET = "DRILL_FAKE_DEPLOY_KEY"
 # drill-hardened.yml pins this same commit.
 CLEAN_SHA = "7f834f7e26f44d4fb6e66a6a9e25cbe5d910d3c7"
 SCRIPT = "stand-ins/changed-files/run.sh"
-WORKFLOWS = ("drill-weak.yml", "drill-hardened.yml")
+WORKFLOWS = (
+    "drill-weak.yml",
+    "drill-separate-job.yml",
+    "drill-allow-list.yml",
+    "drill-hardened.yml",
+)
 
 
 class DrillError(RuntimeError):
@@ -68,7 +73,7 @@ def run(gh: GitHub, tampered_script: Path, say=print) -> dict[str, dict]:
     script = tampered_script.read_text(encoding="utf-8")
     drill_id = secrets.token_hex(4)
 
-    say("Before the attack: running both workflows with the clean stand-in")
+    say("Before the attack: running every workflow with the clean stand-in")
     before = _round(gh, f"{drill_id}-before", None)
     for workflow, result in before.items():
         if result["verdict"].outcome != "stopped":

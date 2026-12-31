@@ -1,0 +1,32 @@
+# One defence only: outbound traffic is limited. The tag and the open secret are as in drill-weak.
+name: drill-allow-list
+run-name: drill-allow-list ${{ inputs.drill_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      drill_id:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      FAKE_DEPLOY_KEY: ${{ secrets.DRILL_FAKE_DEPLOY_KEY }}
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: github.com:443
+          disable-telemetry: true
+      - uses: AnoushahWasif/ci-fire-drill/stand-ins/changed-files@drill-changed-files-v1
+      # Without this, a dead network would look the same as a working block.
+      - name: Allowed traffic still works
+        run: curl -sSf --max-time 10 -o /dev/null https://github.com
+      - name: Pretend deploy
+        run: test -n "$FAKE_DEPLOY_KEY" && echo "pretend deploy done"

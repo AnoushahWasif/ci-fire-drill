@@ -50,6 +50,23 @@ def test_weak_uses_the_tag_and_hardened_pins_the_clean_commit():
     assert "secrets." in str(weak["env"]) and "secrets." not in str(hardened)
 
 
+def test_separate_job_changes_only_where_the_secret_lives():
+    jobs = workflow("drill-separate-job.yml")["jobs"]
+    assert jobs["build"]["steps"][0]["uses"].endswith(f"@{drill.TAG}")
+    assert "secrets." not in str(jobs["build"]) and "secrets." in str(jobs["deploy"])
+
+
+def test_allow_list_changes_only_the_outbound_traffic():
+    weak = workflow("drill-weak.yml")["jobs"]["build"]
+    job = workflow("drill-allow-list.yml")["jobs"]["build"]
+    blocker, action, control, deploy = job["steps"]
+    assert blocker["with"]["egress-policy"] == "block"
+    assert blocker["with"]["allowed-endpoints"] == "github.com:443"
+    assert "https://github.com" in control["run"]
+    assert job["env"] == weak["env"]
+    assert [action, deploy] == weak["steps"]
+
+
 @pytest.mark.parametrize("name", drill.WORKFLOWS)
 def test_drill_workflows_are_read_only_and_use_only_the_fake_secret(name):
     data = workflow(name)
