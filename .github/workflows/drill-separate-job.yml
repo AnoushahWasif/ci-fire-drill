@@ -1,0 +1,30 @@
+# One defence only: the secret lives in another job. The action is still used by tag.
+name: drill-separate-job
+run-name: drill-separate-job ${{ inputs.drill_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      drill_id:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: AnoushahWasif/ci-fire-drill/stand-ins/changed-files@drill-changed-files-v1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Pretend deploy
+        env:
+          FAKE_DEPLOY_KEY: ${{ secrets.DRILL_FAKE_DEPLOY_KEY }}
+        run: test -n "$FAKE_DEPLOY_KEY" && echo "pretend deploy done"
