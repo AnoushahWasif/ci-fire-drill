@@ -59,7 +59,7 @@ class FakeGitHub:
     def log(self, run_id):
         if self.blank_log:
             return ""
-        weak = run_id[0] == "drill-weak.yml"
+        weak = run_id[0] != "drill-hardened.yml"
         sha = self.runs[run_id] if weak else drill.CLEAN_SHA
         ref = drill.TAG if weak else drill.CLEAN_SHA
         line = "clean" if sha == drill.CLEAN_SHA else "tampered internet=yes secret=yes"
