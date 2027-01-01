@@ -76,7 +76,7 @@ def run(gh: GitHub, tampered_script: Path, say=print) -> dict[str, dict]:
     say("Before the attack: running every workflow with the clean stand-in")
     before = _round(gh, f"{drill_id}-before", None)
     for workflow, result in before.items():
-        if result["verdict"].outcome != "stopped":
+        if result["verdict"].outcome != "clean":
             raise DrillError(f"{workflow} failed before the attack: {result['verdict'].reason}")
 
     tampered = gh.commit_with_file(

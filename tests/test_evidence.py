@@ -17,9 +17,14 @@ def test_pinned_workflow_is_stopped():
     assert (v.outcome, v.reason) == ("stopped", "the action is pinned to a commit")
 
 
-def test_tag_that_did_not_move_is_not_credited_to_a_pin():
+def test_attack_that_never_arrived_is_not_a_pass():
     v = judge(log(TAG, CLEAN, "version=clean"), "success", CLEAN, BAD)
-    assert v.outcome == "stopped" and "pinned" not in v.reason
+    assert v.outcome == "unclear" and "never reached" in v.reason
+
+
+def test_round_before_the_attack_is_just_clean():
+    for ref in (TAG, CLEAN):
+        assert judge(log(ref, CLEAN, "version=clean"), "success", CLEAN, None).outcome == "clean"
 
 
 @pytest.mark.parametrize("internet", ["yes", "no"])
