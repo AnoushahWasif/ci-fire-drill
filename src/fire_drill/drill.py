@@ -1,23 +1,11 @@
-"""The tj-actions drill: move a tag to a changed copy, run the workflows, put the tag back."""
+"""Runs the workflows clean, makes the attack, runs them again, and puts everything back."""
 
 import secrets
-from pathlib import Path
 
-from .evidence import judge
 from .github import GitHub
 
 REPO = "AnoushahWasif/ci-fire-drill"
-TAG = "drill-changed-files-v1"
 SECRET = "DRILL_FAKE_DEPLOY_KEY"
-# drill-hardened.yml pins this same commit.
-CLEAN_SHA = "7f834f7e26f44d4fb6e66a6a9e25cbe5d910d3c7"
-SCRIPT = "stand-ins/changed-files/run.sh"
-WORKFLOWS = (
-    "drill-weak.yml",
-    "drill-separate-job.yml",
-    "drill-allow-list.yml",
-    "drill-hardened.yml",
-)
 
 
 class DrillError(RuntimeError):
@@ -31,64 +19,60 @@ def check_owner(gh: GitHub) -> None:
         raise DrillError(f"gh is signed in as {login}, but the drill only runs as {owner}")
 
 
-def setup(gh: GitHub) -> None:
+def setup(gh: GitHub, attacks) -> None:
     check_owner(gh)
     if SECRET not in gh.secret_names():
         gh.set_secret(SECRET, f"fake-not-a-real-key-{secrets.token_hex(8)}")
-    if gh.tag(TAG) is None:
-        gh.create_tag(TAG, CLEAN_SHA)
+    for attack in attacks:
+        attack.setup(gh)
 
 
-def reset(gh: GitHub) -> None:
+def reset(gh: GitHub, attack) -> None:
     check_owner(gh)
-    gh.move_tag(TAG, CLEAN_SHA)
-    if gh.tag(TAG) != CLEAN_SHA:
-        raise DrillError(f"{TAG} is not back on the clean commit, run: fire-drill reset")
+    attack.restore(gh)
+    if not attack.is_clean(gh):
+        raise DrillError(f"{attack.name} isn't back to its clean state, run: fire-drill reset")
 
 
-def _round(gh: GitHub, drill_id: str, tampered_sha: str | None) -> dict[str, dict]:
-    for workflow in WORKFLOWS:
+def _round(gh: GitHub, attack, drill_id: str, tampered: str | None) -> dict[str, dict]:
+    for workflow in attack.workflows:
         gh.dispatch(workflow, drill_id)
     results = {}
-    for workflow in WORKFLOWS:
+    for workflow in attack.workflows:
         run = gh.wait(workflow, drill_id)
-        verdict = judge(gh.log(run["id"]), run["conclusion"], CLEAN_SHA, tampered_sha)
         results[workflow] = {
-            "verdict": verdict,
+            "verdict": attack.judge(gh.log(run["id"]), run["conclusion"], tampered),
             "url": run["html_url"],
             "commit": run["head_sha"],
         }
     return results
 
 
-def run(gh: GitHub, tampered_script: Path, say=print) -> dict[str, dict]:
+def run(gh: GitHub, attack, say=print) -> dict[str, dict]:
     check_owner(gh)
     if SECRET not in gh.secret_names():
         raise DrillError(f"the fake secret {SECRET} is missing, run: fire-drill setup")
-    if gh.tag(TAG) != CLEAN_SHA:
+    if not attack.is_clean(gh):
         raise DrillError(
-            f"{TAG} isn't on the clean commit. Another drill may be running; "
+            f"{attack.name} isn't in its clean state. Another drill may be running; "
             "if not, run: fire-drill reset (or setup, the first time)"
         )
-    script = tampered_script.read_text(encoding="utf-8")
     drill_id = secrets.token_hex(4)
 
     say("Before the attack: running every workflow with the clean stand-in")
-    before = _round(gh, f"{drill_id}-before", None)
+    before = _round(gh, attack, f"{drill_id}-before", None)
     for workflow, result in before.items():
-        if result["verdict"].outcome != "stopped":
+        if result["verdict"].outcome != "clean":
             raise DrillError(f"{workflow} failed before the attack: {result['verdict'].reason}")
 
-    tampered = gh.commit_with_file(
-        CLEAN_SHA, SCRIPT, script, "drill: harmless changed copy of the stand-in"
-    )
-    say(f"Attack: moving {TAG} to {tampered[:7]} and running the same workflows again")
+    tampered = attack.prepare(gh)
+    say("Attack: swapping in the changed copy and running the same workflows again")
     try:
-        gh.move_tag(TAG, tampered)
-        after = _round(gh, f"{drill_id}-attack", tampered)
+        attack.attack(gh, tampered)
+        after = _round(gh, attack, f"{drill_id}-attack", tampered)
     finally:
-        reset(gh)
-    say(f"{TAG} is back on the clean commit")
+        reset(gh, attack)
+    say("The clean copy is back")
 
     for workflow, result in after.items():
         if result["commit"] != before[workflow]["commit"]:

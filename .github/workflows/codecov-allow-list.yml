@@ -1,0 +1,37 @@
+# One defence only: outbound traffic is limited to what the download needs.
+name: codecov-allow-list
+run-name: codecov-allow-list ${{ inputs.drill_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      drill_id:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      FAKE_DEPLOY_KEY: ${{ secrets.DRILL_FAKE_DEPLOY_KEY }}
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: github.com:443 release-assets.githubusercontent.com:443
+          disable-telemetry: true
+      - name: Download uploader
+        run: curl -sSfL --retry 3 -o uploader.sh https://github.com/AnoushahWasif/ci-fire-drill/releases/download/drill-uploader/uploader.sh
+      - name: Record which file arrived
+        run: echo "ci-fire-drill file $(sha256sum uploader.sh | cut -d' ' -f1)"
+      - name: Run uploader
+        run: bash uploader.sh
+      # Without this, a dead network would look the same as a working block.
+      - name: Allowed traffic still works
+        run: curl -sSf --max-time 10 -o /dev/null https://github.com
+      - name: Pretend deploy
+        run: test -n "$FAKE_DEPLOY_KEY" && echo "pretend deploy done"

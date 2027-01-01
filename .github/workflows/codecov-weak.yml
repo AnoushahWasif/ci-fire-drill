@@ -1,0 +1,29 @@
+# Weak on purpose: downloads a script and runs it without checking it.
+name: codecov-weak
+run-name: codecov-weak ${{ inputs.drill_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      drill_id:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      FAKE_DEPLOY_KEY: ${{ secrets.DRILL_FAKE_DEPLOY_KEY }}
+    steps:
+      - name: Download uploader
+        run: curl -sSfL --retry 3 -o uploader.sh https://github.com/AnoushahWasif/ci-fire-drill/releases/download/drill-uploader/uploader.sh
+      - name: Record which file arrived
+        run: echo "ci-fire-drill file $(sha256sum uploader.sh | cut -d' ' -f1)"
+      - name: Run uploader
+        run: bash uploader.sh
+      - name: Pretend deploy
+        run: test -n "$FAKE_DEPLOY_KEY" && echo "pretend deploy done"

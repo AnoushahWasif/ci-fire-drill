@@ -1,0 +1,31 @@
+# One defence only: the script must match a known checksum before it runs.
+name: codecov-checksum
+run-name: codecov-checksum ${{ inputs.drill_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      drill_id:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      FAKE_DEPLOY_KEY: ${{ secrets.DRILL_FAKE_DEPLOY_KEY }}
+    steps:
+      - name: Download uploader
+        run: curl -sSfL --retry 3 -o uploader.sh https://github.com/AnoushahWasif/ci-fire-drill/releases/download/drill-uploader/uploader.sh
+      - name: Record which file arrived
+        run: echo "ci-fire-drill file $(sha256sum uploader.sh | cut -d' ' -f1)"
+      - name: Check the checksum
+        run: echo "2cdee896bc257d28b5dc75b341b89851ca7b86f4f30836b083fe92b6b5797894  uploader.sh" | sha256sum --check
+      - name: Run uploader
+        run: bash uploader.sh
+      - name: Pretend deploy
+        run: test -n "$FAKE_DEPLOY_KEY" && echo "pretend deploy done"

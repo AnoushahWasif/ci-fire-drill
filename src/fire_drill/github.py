@@ -3,6 +3,7 @@
 import json
 import subprocess
 import time
+from pathlib import Path
 
 
 class GitHubError(RuntimeError):
@@ -64,6 +65,21 @@ class GitHub:
         body = {"message": message, "tree": tree["sha"], "parents": [parent], "author": author}
         body["committer"] = author
         return self._api("POST", f"repos/{self.repo}/git/commits", body)["sha"]
+
+    def asset_sha256(self, release: str, name: str) -> str | None:
+        """The hash GitHub computed for a release file, or None if it isn't there."""
+        releases = self._api("GET", f"repos/{self.repo}/releases?per_page=100")
+        assets = [a for r in releases if r["tag_name"] == release for a in r["assets"]]
+        digest = next((a["digest"] for a in assets if a["name"] == name), None)
+        return digest.removeprefix("sha256:") if digest else None
+
+    def create_release(self, release: str, file: Path, title: str) -> None:
+        notes = "Not a release of the tool. The Codecov drill swaps this file and puts it back."
+        flags = ["--title", title, "--notes", notes, "--prerelease", "--target", "main"]
+        self._gh("release", "create", release, str(file), "--repo", self.repo, *flags)
+
+    def replace_asset(self, release: str, file: Path) -> None:
+        self._gh("release", "upload", release, str(file), "--clobber", "--repo", self.repo)
 
     def dispatch(self, workflow: str, drill_id: str) -> None:
         path = f"repos/{self.repo}/actions/workflows/{workflow}/dispatches"

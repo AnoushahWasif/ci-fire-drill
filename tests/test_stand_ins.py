@@ -8,35 +8,42 @@ import pytest
 import yaml
 
 from fire_drill import drill
+from fire_drill.attacks import ATTACKS
 from fire_drill.evidence import EVIDENCE
 
 ROOT = Path(__file__).parents[1]
-TAMPERED = ROOT / "stand-ins/changed-files-tampered/run.sh"
+TJ, CODECOV = ATTACKS["tj-actions"], ATTACKS["codecov"]
+CLEAN = [ROOT / TJ.script, ROOT / CODECOV.clean_file]
+TAMPERED = [ROOT / "stand-ins/changed-files-tampered/run.sh", ROOT / CODECOV.tampered_file]
+WORKFLOWS = [w for a in ATTACKS.values() for w in a.workflows]
 
 
 def workflow(name):
     return yaml.safe_load((ROOT / ".github/workflows" / name).read_text(encoding="utf-8"))
 
 
-def test_clean_stand_in_makes_no_requests():
-    script = (ROOT / drill.SCRIPT).read_text(encoding="utf-8")
+@pytest.mark.parametrize("path", CLEAN, ids=str)
+def test_clean_stand_in_makes_no_requests(path):
+    script = path.read_text(encoding="utf-8")
     assert "version=clean" in script
     assert "curl" not in script and "SECRET" not in script.upper()
 
 
-def test_changed_stand_in_only_contacts_example_com():
-    script = TAMPERED.read_text(encoding="utf-8")
+@pytest.mark.parametrize("path", TAMPERED, ids=str)
+def test_changed_stand_in_only_contacts_example_com(path):
+    script = path.read_text(encoding="utf-8")
     assert re.findall(r"https?://[^\s\"']+", script) == ["https://example.com"]
 
 
 @pytest.mark.skipif(os.name == "nt" or not shutil.which("bash"), reason="needs Linux bash")
 @pytest.mark.parametrize(("value", "seen"), [("fake-value-123", "yes"), ("", "no")])
-def test_changed_stand_in_never_prints_the_secret(tmp_path, value, seen):
+@pytest.mark.parametrize("path", TAMPERED, ids=str)
+def test_changed_stand_in_never_prints_the_secret(tmp_path, path, value, seen):
     curl = tmp_path / "curl"
     curl.write_text("#!/bin/sh\nexit 1\n")
     curl.chmod(0o755)
     env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "FAKE_DEPLOY_KEY": value}
-    done = subprocess.run(["bash", TAMPERED], env=env, capture_output=True, text=True, check=True)
+    done = subprocess.run(["bash", path], env=env, capture_output=True, text=True, check=True)
     assert EVIDENCE.findall(done.stdout) == [("", "tampered", "no", seen)]
     assert "fake-value-123" not in done.stdout + done.stderr
 
@@ -45,14 +52,14 @@ def test_weak_uses_the_tag_and_hardened_pins_the_clean_commit():
     path = f"{drill.REPO}/stand-ins/changed-files"
     weak = workflow("drill-weak.yml")["jobs"]["build"]
     hardened = workflow("drill-hardened.yml")["jobs"]["changed-files"]
-    assert weak["steps"][0]["uses"] == f"{path}@{drill.TAG}"
-    assert hardened["steps"][0]["uses"] == f"{path}@{drill.CLEAN_SHA}"
+    assert weak["steps"][0]["uses"] == f"{path}@{TJ.tag}"
+    assert hardened["steps"][0]["uses"] == f"{path}@{TJ.clean}"
     assert "secrets." in str(weak["env"]) and "secrets." not in str(hardened)
 
 
 def test_separate_job_changes_only_where_the_secret_lives():
     jobs = workflow("drill-separate-job.yml")["jobs"]
-    assert jobs["build"]["steps"][0]["uses"].endswith(f"@{drill.TAG}")
+    assert jobs["build"]["steps"][0]["uses"].endswith(f"@{TJ.tag}")
     assert "secrets." not in str(jobs["build"]) and "secrets." in str(jobs["deploy"])
 
 
@@ -67,8 +74,31 @@ def test_allow_list_changes_only_the_outbound_traffic():
     assert [action, deploy] == weak["steps"]
 
 
-@pytest.mark.parametrize("name", drill.WORKFLOWS)
+@pytest.mark.parametrize("name", WORKFLOWS)
 def test_drill_workflows_are_read_only_and_use_only_the_fake_secret(name):
     data = workflow(name)
     assert data["permissions"] == {"contents": "read"}
     assert set(re.findall(r"secrets\.(\w+)", str(data))) == {drill.SECRET}
+
+
+def codecov_steps(name):
+    job = workflow(f"codecov-{name}.yml")["jobs"]["build"]
+    assert job["env"] == workflow("codecov-weak.yml")["jobs"]["build"]["env"]
+    return job["steps"]
+
+
+def test_codecov_workflows_differ_from_weak_only_in_their_defence():
+    weak = codecov_steps("weak")
+    blocker, *rest = codecov_steps("allow-list")
+    assert blocker["with"]["egress-policy"] == "block"
+    assert "example.com" not in blocker["with"]["allowed-endpoints"]
+    assert [s for s in rest if s["name"] != "Allowed traffic still works"] == weak
+    checksum = codecov_steps("checksum")
+    assert [s for s in checksum if s["name"] != "Check the checksum"] == weak
+
+
+def test_checksum_matches_the_clean_file_and_comes_before_running_it():
+    steps = {s["name"]: i for i, s in enumerate(codecov_steps("checksum"))}
+    assert steps["Check the checksum"] < steps["Run uploader"]
+    check = codecov_steps("checksum")[steps["Check the checksum"]]["run"]
+    assert CODECOV.clean in check

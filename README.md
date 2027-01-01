@@ -54,9 +54,9 @@ Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and the [GitHub CLI](https:/
 
 ```sh
 uv sync
-uv run fire-drill setup   # creates the fake secret and the clean tag
-uv run fire-drill run
-uv run fire-drill reset   # only if a drill was cut off halfway
+uv run fire-drill setup            # creates the fake secret and the clean stand-ins
+uv run fire-drill run tj-actions   # or codecov
+uv run fire-drill reset            # only if a drill was cut off halfway
 ```
 
 The repo name is fixed in the code and in the workflows, so a fork has to change it there. A fork also has to set the pinned commit to one of its own.
