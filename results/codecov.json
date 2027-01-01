@@ -1,0 +1,35 @@
+{
+  "codecov-weak.yml": {
+    "verdict": {
+      "outcome": "got in",
+      "reason": "ran the changed copy",
+      "reached_internet": true,
+      "saw_secret": true
+    },
+    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53125036915",
+    "commit": "7be025e6712d3e1532b2bcbe1bba240b63546c96",
+    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53124915590"
+  },
+  "codecov-allow-list.yml": {
+    "verdict": {
+      "outcome": "got in",
+      "reason": "ran the changed copy",
+      "reached_internet": false,
+      "saw_secret": true
+    },
+    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53125040570",
+    "commit": "7be025e6712d3e1532b2bcbe1bba240b63546c96",
+    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53124918374"
+  },
+  "codecov-checksum.yml": {
+    "verdict": {
+      "outcome": "stopped",
+      "reason": "the checksum didn't match, so the script never ran",
+      "reached_internet": null,
+      "saw_secret": null
+    },
+    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53125044653",
+    "commit": "7be025e6712d3e1532b2bcbe1bba240b63546c96",
+    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53124921006"
+  }
+}
