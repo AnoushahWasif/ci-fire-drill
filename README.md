@@ -34,7 +34,7 @@ A repeat on 1 January 2027 gave the same answers. Raw result of the first: [`res
 
 ## Codecov, 2021
 
-Someone changed a script that thousands of pipelines downloaded and ran. It sent each job's environment variables to their server. A customer noticed because the script's checksum didn't match ([Codecov's report](https://about.codecov.io/security-update/)).
+Someone changed a script that pipelines downloaded and ran. It sent each job's environment variables to their server. A customer noticed because the script's checksum didn't match ([Codecov's report](https://about.codecov.io/security-update/)).
 
 The drill publishes a harmless script as a release file and swaps it. Three workflows download and run it:
 
@@ -85,8 +85,8 @@ The repo name is fixed in the code and in the workflows, so a fork has to change
 
 - A separate job keeps your own secrets away, but GitHub still gives every job a token. Here it is read-only, and the drill doesn't test it.
 - The allow-list was tested against one site that isn't on it. An attacker who hosts files on an allowed site would get past it.
-- The real attack read secrets from the runner's memory. The stand-in only looks at its own environment, so "no" there wouldn't mean a secret in the same job was safe.
-- The real attack leaked secrets by printing them in the build log. The stand-in never prints them. The Codecov stand-in sends nothing either; it only checks that it could load example.com.
+- tj-actions read secrets from the runner's memory. The stand-in only looks at its own environment, so "no" there wouldn't mean a secret in the same job was safe.
+- tj-actions leaked secrets by printing them in the build log. The stand-in never prints them. The Codecov stand-in sends nothing either; it only checks that it could load example.com.
 - A pin or checksum only helps if the version you trusted first was good. It does nothing about an attack that was already in it.
 
 ## Structure
