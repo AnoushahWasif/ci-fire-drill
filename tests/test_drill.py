@@ -1,23 +1,23 @@
-from pathlib import Path
-
 import pytest
 
 from fire_drill import drill
+from fire_drill.attacks import ATTACKS, sha256
 from fire_drill.cli import report
 from fire_drill.github import GitHubError
 
-BAD = "b" * 40
-SCRIPT = Path(__file__).parents[1] / "stand-ins/changed-files-tampered/run.sh"
+TJ, CODECOV = ATTACKS["tj-actions"], ATTACKS["codecov"]
+BAD_COMMIT = "b" * 40
 
 
 class FakeGitHub:
-    """Resolves the tag when a run starts, the way GitHub does."""
+    """Hands out whatever is published when a run starts, the way GitHub does."""
 
     repo = drill.REPO
 
-    def __init__(self, user="AnoushahWasif", tag=drill.CLEAN_SHA, crash_on=None, blank_log=False):
-        self.user, self.tag_sha, self.crash_on, self.blank_log = user, tag, crash_on, blank_log
-        self.secrets, self.runs, self.moves, self.head = {drill.SECRET}, {}, [], "main-1"
+    def __init__(self, user="AnoushahWasif", crash=None, blank_log=False):
+        self.user, self.crash, self.blank_log = user, crash, blank_log
+        self.tag_sha, self.file_sha = TJ.clean, CODECOV.clean
+        self.secrets, self.runs, self.changes = {drill.SECRET}, {}, []
 
     def login(self):
         return self.user
@@ -35,95 +35,133 @@ class FakeGitHub:
         self.tag_sha = sha
 
     def move_tag(self, name, sha):
-        self.moves.append(sha)
+        self.changes.append(sha)
         self.tag_sha = sha
 
     def commit_with_file(self, parent, path, content, message):
-        return BAD
+        return BAD_COMMIT
+
+    def asset_sha256(self, release, name):
+        return self.file_sha
+
+    def create_release(self, release, file, title):
+        self.file_sha = sha256(file)
+
+    def replace_asset(self, release, file):
+        self.file_sha = sha256(file)
+        self.changes.append(self.file_sha)
 
     def dispatch(self, workflow, drill_id):
-        self.runs[(workflow, drill_id)] = self.tag_sha
+        self.runs[(workflow, drill_id)] = (self.tag_sha, self.file_sha)
+
+    def _refused(self, run_id):
+        return run_id[0] == "codecov-checksum.yml" and self.runs[run_id][1] != CODECOV.clean
 
     def wait(self, workflow, drill_id):
-        if self.crash_on and drill_id.endswith(self.crash_on):
-            raise self.crash_error
+        if self.crash and drill_id.endswith("-attack"):
+            raise self.crash
+        run_id = (workflow, drill_id)
         return {
-            "id": (workflow, drill_id),
-            "conclusion": "success",
+            "id": run_id,
+            "conclusion": "failure" if self._refused(run_id) else "success",
             "html_url": "https://example.invalid/run",
-            "head_sha": self.head,
+            "head_sha": "main-1",
         }
-
-    crash_error: BaseException = GitHubError("network gone")
 
     def log(self, run_id):
         if self.blank_log:
             return ""
-        weak = run_id[0] != "drill-hardened.yml"
-        sha = self.runs[run_id] if weak else drill.CLEAN_SHA
-        ref = drill.TAG if weak else drill.CLEAN_SHA
-        line = "clean" if sha == drill.CLEAN_SHA else "tampered internet=yes secret=yes"
-        return (
-            f"Download action repository '{drill.REPO}@{ref}' (SHA:{sha})\n"
-            f"ci-fire-drill evidence: version={line}\n"
-        )
+        workflow, (tag, file) = run_id[0], self.runs[run_id]
+        if workflow in TJ.workflows:
+            pinned = workflow == "drill-hardened.yml"
+            sha, ref = (TJ.clean, TJ.clean) if pinned else (tag, TJ.tag)
+            first = f"Download action repository '{drill.REPO}@{ref}' (SHA:{sha})"
+            clean = sha == TJ.clean
+        else:
+            first, clean = f"ci-fire-drill file {file}", file == CODECOV.clean
+        if self._refused(run_id):
+            return f"{first}\nuploader.sh: FAILED\n"
+        ran = "clean" if clean else "tampered internet=yes secret=yes"
+        return f"{first}\nci-fire-drill evidence: version={ran}\n"
 
 
 def quiet(_):
     pass
 
 
-def test_same_tag_move_gives_different_results():
+@pytest.fixture(params=ATTACKS.values(), ids=ATTACKS)
+def attack(request):
+    return request.param
+
+
+@pytest.mark.parametrize(
+    ("attack", "stopped"), [(TJ, "drill-hardened.yml"), (CODECOV, "codecov-checksum.yml")]
+)
+def test_same_attack_gives_different_results(attack, stopped):
     gh = FakeGitHub()
-    results = drill.run(gh, SCRIPT, say=quiet)
-    assert results["drill-weak.yml"]["verdict"].outcome == "got in"
-    assert results["drill-hardened.yml"]["verdict"].outcome == "stopped"
-    assert gh.moves == [BAD, drill.CLEAN_SHA]
-    text = report(results)
+    results = drill.run(gh, attack, say=quiet)
+    for workflow, result in results.items():
+        assert result["verdict"].outcome == ("stopped" if workflow == stopped else "got in")
+    assert len(gh.changes) == 2 and gh.changes[-1] == attack.clean
+    text = report(results, attack.not_tested)
     assert "fake secret in its environment: yes" in text and "Not tested" in text
 
 
 @pytest.mark.parametrize("error", [GitHubError("network gone"), KeyboardInterrupt()])
-def test_tag_goes_back_when_the_attack_round_crashes(error):
-    gh = FakeGitHub(crash_on="-attack")
-    gh.crash_error = error
+def test_clean_copy_goes_back_when_the_attack_round_crashes(attack, error):
+    gh = FakeGitHub(crash=error)
     with pytest.raises(type(error)):
-        drill.run(gh, SCRIPT, say=quiet)
-    assert gh.tag_sha == drill.CLEAN_SHA and BAD in gh.moves
+        drill.run(gh, attack, say=quiet)
+    assert len(gh.changes) == 2 and attack.is_clean(gh)
 
 
-def test_failed_first_round_never_moves_the_tag():
+def test_half_finished_swap_is_still_put_back(attack, monkeypatch):
+    def breaks(gh, tampered):
+        gh.tag_sha = gh.file_sha = None
+        raise GitHubError("upload cut off")
+
+    monkeypatch.setattr(attack, "attack", breaks)
+    gh = FakeGitHub()
+    with pytest.raises(GitHubError, match="cut off"):
+        drill.run(gh, attack, say=quiet)
+    assert attack.is_clean(gh)
+
+
+def test_failed_first_round_never_attacks(attack):
     gh = FakeGitHub(blank_log=True)
     with pytest.raises(drill.DrillError, match="before the attack"):
-        drill.run(gh, SCRIPT, say=quiet)
-    assert gh.moves == []
+        drill.run(gh, attack, say=quiet)
+    assert gh.changes == []
 
 
-def test_refuses_to_run_as_someone_else():
+def test_refuses_to_run_as_someone_else(attack):
     gh = FakeGitHub(user="someone-else")
-    for action in (lambda: drill.run(gh, SCRIPT, say=quiet), lambda: drill.reset(gh)):
+    for action in (lambda: drill.run(gh, attack, say=quiet), lambda: drill.reset(gh, attack)):
         with pytest.raises(drill.DrillError, match="signed in as"):
             action()
-    assert gh.moves == [] and gh.runs == {}
+    assert gh.changes == [] and gh.runs == {}
 
 
-def test_refuses_when_the_tag_is_already_moved():
-    gh = FakeGitHub(tag=BAD)
+def test_refuses_when_something_is_already_swapped(attack):
+    gh = FakeGitHub()
+    gh.tag_sha, gh.file_sha = BAD_COMMIT, sha256(CODECOV.tampered_file)
     with pytest.raises(drill.DrillError, match="Another drill"):
-        drill.run(gh, SCRIPT, say=quiet)
+        drill.run(gh, attack, say=quiet)
     assert gh.runs == {}
 
 
-def test_missing_secret_is_an_error_not_a_pass():
+def test_missing_secret_is_an_error_not_a_pass(attack):
     gh = FakeGitHub()
     gh.secrets = set()
     with pytest.raises(drill.DrillError, match="missing"):
-        drill.run(gh, SCRIPT, say=quiet)
+        drill.run(gh, attack, say=quiet)
 
 
-def test_setup_is_safe_to_repeat():
-    gh = FakeGitHub(tag=None)
-    drill.setup(gh)
-    gh.tag_sha = BAD
-    drill.setup(gh)
-    assert gh.tag_sha == BAD  # a tag mid-drill is left for reset, not silently moved
+def test_setup_creates_what_is_missing_and_leaves_the_rest():
+    gh = FakeGitHub()
+    gh.tag_sha = gh.file_sha = None
+    drill.setup(gh, ATTACKS.values())
+    assert all(a.is_clean(gh) for a in ATTACKS.values())
+    gh.tag_sha, gh.file_sha = "x", "y"
+    drill.setup(gh, ATTACKS.values())
+    assert (gh.tag_sha, gh.file_sha) == ("x", "y")  # reset's job, not setup's

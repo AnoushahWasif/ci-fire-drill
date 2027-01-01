@@ -8,9 +8,11 @@ EVIDENCE = re.compile(
     r"(?:version=(clean)|version=(tampered) internet=(yes|no) secret=(yes|no))\s*$",
     re.MULTILINE,
 )
-DOWNLOAD = re.compile(
+DOWNLOADED_ACTION = re.compile(
     r"Download action repository 'AnoushahWasif/ci-fire-drill@([^']+)' \(SHA:([0-9a-f]{40})\)"
 )
+DOWNLOADED_FILE = re.compile(r"(?:^|\s)ci-fire-drill file ([0-9a-f]{64})\s*$", re.MULTILINE)
+CHECKSUM_FAILED = re.compile(r"(?:^|\s)uploader\.sh: FAILED\s*$", re.MULTILINE)
 FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -22,34 +24,56 @@ class Verdict:
     saw_secret: bool | None = None
 
 
-def unclear(reason: str) -> Verdict:
-    return Verdict("unclear", reason)
+class Unclear(Exception):
+    pass
 
 
-def judge(log: str, conclusion: str, clean_sha: str, tampered_sha: str | None) -> Verdict:
+def _only(found: list, missing: str):
+    if len(set(found)) != 1:
+        raise Unclear(f"the log has conflicting lines: {missing}" if found else missing)
+    return found[0]
+
+
+def _what_ran(log: str, conclusion: str | None) -> Verdict:
     if conclusion != "success":
-        return unclear(f"the run ended as {conclusion or 'unfinished'}")
-
-    found = set(EVIDENCE.findall(log))
-    if not found:
-        return unclear("neither stand-in left a line in the log")
-    if len(found) > 1:
-        return unclear("the log has conflicting evidence lines")
-
-    downloads = set(DOWNLOAD.findall(log))
-    if len(downloads) != 1:
-        return unclear("the log doesn't show which commit GitHub downloaded")
-    ref, sha = downloads.pop()
-
-    clean, _tampered, internet, secret = found.pop()
-    if sha != (clean_sha if clean else tampered_sha):
-        return unclear("the evidence line and the downloaded commit disagree")
-    if not clean:
-        return Verdict(
-            "got in", f"{ref} now points to the changed copy", internet == "yes", secret == "yes"
-        )
-    if tampered_sha is None:
+        raise Unclear(f"the run ended as {conclusion or 'unfinished'}")
+    clean, _tampered, internet, secret = _only(EVIDENCE.findall(log), "which stand-in ran")
+    if clean:
         return Verdict("clean", "ran the clean copy")
+    return Verdict("got in", "ran the changed copy", internet == "yes", secret == "yes")
+
+
+def _match(ran: Verdict, delivered: str, clean: str, tampered: str | None) -> None:
+    if delivered != (clean if ran.outcome == "clean" else tampered):
+        raise Unclear("what ran and what was downloaded disagree")
+
+
+def judge_tag(log: str, conclusion: str | None, clean: str, tampered: str | None) -> Verdict:
+    """For an action used by tag. `tampered` is None before the attack."""
+    try:
+        ran = _what_ran(log, conclusion)
+        ref, sha = _only(DOWNLOADED_ACTION.findall(log), "which commit GitHub downloaded")
+        _match(ran, sha, clean, tampered)
+    except Unclear as problem:
+        return Verdict("unclear", str(problem))
+    if ran.outcome == "got in" or tampered is None:
+        return ran
     if FULL_SHA.fullmatch(ref):
         return Verdict("stopped", "the action is pinned to a commit")
-    return unclear("the moved tag never reached this workflow, so nothing was tested")
+    return Verdict("unclear", "the moved tag never reached this workflow, so nothing was tested")
+
+
+def judge_file(log: str, conclusion: str | None, clean: str, tampered: str | None) -> Verdict:
+    """For a downloaded script. A checksum stops it by failing the run, so failure can be a pass."""
+    try:
+        sha = _only(DOWNLOADED_FILE.findall(log), "which file was downloaded")
+        refused = CHECKSUM_FAILED.search(log) and not EVIDENCE.search(log)
+        if conclusion == "failure" and refused and sha == tampered:
+            return Verdict("stopped", "the checksum didn't match, so the script never ran")
+        ran = _what_ran(log, conclusion)
+        _match(ran, sha, clean, tampered)
+    except Unclear as problem:
+        return Verdict("unclear", str(problem))
+    if ran.outcome == "got in" or tampered is None:
+        return ran
+    return Verdict("unclear", "the changed script never reached this workflow")
