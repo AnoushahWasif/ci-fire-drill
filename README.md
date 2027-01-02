@@ -4,7 +4,7 @@ If the tj-actions attack happened again tomorrow, would your pipeline have stopp
 
 This project rehearses past CI attacks on GitHub Actions with harmless stand-ins and a fake secret, and shows how far each one got.
 
-**Status:** two drills work, tj-actions and Codecov, on workflows written for them. It can't test your own workflow yet; that's the next big step.
+**Status:** three drills work, tj-actions, Codecov and npm, on workflows written for them. It can't test your own workflow yet; that's the next big step.
 
 ## tj-actions, March 2025
 
@@ -52,6 +52,28 @@ The checksum stops the attack by failing the build. That also happens on every h
 
 Raw result: [`results/codecov.json`](results/codecov.json).
 
+## npm install scripts, 2025
+
+The Shai-Hulud worm published new versions of real packages that ran code while they were being installed and stole credentials ([CISA](https://www.cisa.gov/news-events/alerts/2025/09/23/widespread-supply-chain-compromise-impacting-npm-ecosystem), [StepSecurity](https://www.stepsecurity.io/blog/ctrl-tinycolor-and-40-npm-packages-compromised)).
+
+The drill keeps a one-package npm registry in a GitHub release. During the attack it offers version 1.0.1, which has an install script. Nothing is published to npm.
+
+### Result, 2 January 2027
+
+| Workflow | Bad version installed | Its script ran | Reached the internet | Fake secret in its environment | Log |
+|---|---|---|---|---|---|
+| [No defence, npm 11](.github/workflows/npm-weak.yml) | yes | yes | yes | yes | [run](https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302810249) |
+| [`--ignore-scripts`](.github/workflows/npm-ignore-scripts.yml) | yes | **no** | never ran | never ran | [run](https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302813224) |
+| [npm 12, default settings](.github/workflows/npm-12.yml) | yes | **no** | never ran | never ran | [run](https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302822358) |
+| [Lockfile and `npm ci`](.github/workflows/npm-lockfile.yml) | **no** | never ran | never ran | never ran | [run](https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302816194) |
+| [Seven-day wait](.github/workflows/npm-wait.yml) | **no** | never ran | never ran | never ran | [run](https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302818920) |
+
+npm 11.21.3 ran the script and only warned about it. npm 12.2.3 blocked it without being asked.
+
+The first two defences still leave the bad package on disk. The last two never install it, so they're the stronger pair.
+
+Raw result: [`results/npm.json`](results/npm.json).
+
 ## How it works
 
 ```mermaid
@@ -87,13 +109,15 @@ The repo name is fixed in the code and in the workflows, so a fork has to change
 - The allow-list was tested against one site that isn't on it. An attacker who hosts files on an allowed site would get past it.
 - tj-actions read secrets from the runner's memory. The stand-in only looks at its own environment, so "no" there wouldn't mean a secret in the same job was safe.
 - tj-actions leaked secrets by printing them in the build log. The stand-in never prints them. The Codecov stand-in sends nothing either; it only checks that it could load example.com.
+- The npm stand-in only acts while it is being installed. A bad package can also act when your code or tests load it, and blocking install scripts doesn't help then.
+- A lockfile protects you until someone updates it. The waiting period only helps if the bad version is found within the week. The good version's publish date in the drill is made up, so that there is an older one to choose.
 - A pin or checksum only helps if the version you trusted first was good. It does nothing about an attack that was already in it.
 
 ## Structure
 
 - `src/fire_drill/`: the command line tool
-- `stand-ins/`: the clean action and script, and the changed copies a drill swaps in
-- `.github/workflows/drill-*.yml` and `codecov-*.yml`: the workflows under test
+- `stand-ins/`: the clean action, script and package, and the changed copies a drill swaps in
+- `.github/workflows/drill-*.yml`, `codecov-*.yml` and `npm-*.yml`: the workflows under test
 - `docs/ARCHITECTURE.md`: design, decisions and threats
 
 ## License
