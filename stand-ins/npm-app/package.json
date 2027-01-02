@@ -1,0 +1,7 @@
+{
+  "name": "ci-fire-drill-app",
+  "private": true,
+  "dependencies": {
+    "ci-fire-drill-pad": "^1.0.0"
+  }
+}

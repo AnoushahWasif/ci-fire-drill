@@ -1,0 +1,7 @@
+{
+  "name": "ci-fire-drill-pad",
+  "version": "1.0.0",
+  "description": "Harmless stand-in package for ci-fire-drill. Not on npm.",
+  "main": "index.js",
+  "license": "MIT"
+}
