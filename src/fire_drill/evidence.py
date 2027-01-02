@@ -13,6 +13,10 @@ DOWNLOADED_ACTION = re.compile(
 )
 DOWNLOADED_FILE = re.compile(r"(?:^|\s)ci-fire-drill file ([0-9a-f]{64})\s*$", re.MULTILINE)
 CHECKSUM_FAILED = re.compile(r"(?:^|\s)uploader\.sh: FAILED\s*$", re.MULTILINE)
+NPM = re.compile(
+    r"(?:^|\s)ci-fire-drill npm=\S+ offered=(\S+) installed=(\S+) script=(none|ran)\s*$",
+    re.MULTILINE,
+)
 FULL_SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -77,3 +81,29 @@ def judge_file(log: str, conclusion: str | None, clean: str, tampered: str | Non
     if ran.outcome == "got in" or tampered is None:
         return ran
     return Verdict("unclear", "the changed script never reached this workflow")
+
+
+def judge_npm(log: str, conclusion: str | None, good: str, bad: str | None) -> Verdict:
+    """For a package. The good version has no install script, so silence is normal for it."""
+    try:
+        if conclusion != "success":
+            raise Unclear(f"the run ended as {conclusion or 'unfinished'}")
+        offered, installed, script = _only(NPM.findall(log), "what npm installed")
+        if offered != (bad or good):
+            raise Unclear(f"the registry offered {offered}, so this wasn't the test it should be")
+        if (script == "ran") != bool(EVIDENCE.search(log)):
+            raise Unclear("the log disagrees with itself about the install script")
+        if script == "ran":
+            ran = _what_ran(log, conclusion)
+            if ran.outcome != "got in" or installed != bad:
+                raise Unclear("the script that ran isn't from the version that was installed")
+            return ran
+        if bad is None and installed == good:
+            return Verdict("clean", "installed the good version")
+        if installed == good:
+            return Verdict("stopped", f"{good} was installed although {bad} was on offer")
+        if installed == bad:
+            return Verdict("stopped", f"{bad} was installed, but its install script never ran")
+        raise Unclear(f"npm installed {installed}, which isn't part of the drill")
+    except Unclear as problem:
+        return Verdict("unclear", str(problem))

@@ -73,10 +73,10 @@ class GitHub:
         digest = next((a["digest"] for a in assets if a["name"] == name), None)
         return digest.removeprefix("sha256:") if digest else None
 
-    def create_release(self, release: str, file: Path, title: str) -> None:
-        notes = "Not a release of the tool. The Codecov drill swaps this file and puts it back."
+    def create_release(self, release: str, files: list[Path], title: str) -> None:
+        notes = "Not a release of the tool. A drill changes a file here and puts it back."
         flags = ["--title", title, "--notes", notes, "--prerelease", "--target", "main"]
-        self._gh("release", "create", release, str(file), "--repo", self.repo, *flags)
+        self._gh("release", "create", release, *map(str, files), "--repo", self.repo, *flags)
 
     def replace_asset(self, release: str, file: Path) -> None:
         self._gh("release", "upload", release, str(file), "--clobber", "--repo", self.repo)

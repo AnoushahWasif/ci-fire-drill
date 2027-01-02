@@ -75,7 +75,7 @@ Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and the [GitHub CLI](https:/
 ```sh
 uv sync
 uv run fire-drill setup            # creates the fake secret and the clean stand-ins
-uv run fire-drill run tj-actions   # or codecov
+uv run fire-drill run tj-actions   # or codecov, npm
 uv run fire-drill reset            # only if a drill was cut off halfway
 ```
 

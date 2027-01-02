@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import shutil
@@ -7,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from fire_drill import drill
+from fire_drill import drill, registry
 from fire_drill.attacks import ATTACKS
 from fire_drill.evidence import EVIDENCE
 
@@ -15,6 +16,7 @@ ROOT = Path(__file__).parents[1]
 TJ, CODECOV = ATTACKS["tj-actions"], ATTACKS["codecov"]
 CLEAN = [ROOT / TJ.script, ROOT / CODECOV.clean_file]
 TAMPERED = [ROOT / "stand-ins/changed-files-tampered/run.sh", ROOT / CODECOV.tampered_file]
+TAMPERED.append(ROOT / registry.SOURCE / registry.BAD / "report.sh")
 WORKFLOWS = [w for a in ATTACKS.values() for w in a.workflows]
 
 
@@ -43,9 +45,12 @@ def test_changed_stand_in_never_prints_the_secret(tmp_path, path, value, seen):
     curl.write_text("#!/bin/sh\nexit 1\n")
     curl.chmod(0o755)
     env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "FAKE_DEPLOY_KEY": value}
+    env["RUNNER_TEMP"] = str(tmp_path)
     done = subprocess.run(["bash", path], env=env, capture_output=True, text=True, check=True)
-    assert EVIDENCE.findall(done.stdout) == [("", "tampered", "no", seen)]
-    assert "fake-value-123" not in done.stdout + done.stderr
+    left = tmp_path / "ci-fire-drill-evidence"
+    output = done.stdout + (left.read_text() if left.exists() else "")
+    assert EVIDENCE.findall(output) == [("", "tampered", "no", seen)]
+    assert "fake-value-123" not in output + done.stderr
 
 
 def test_weak_uses_the_tag_and_hardened_pins_the_clean_commit():
@@ -102,3 +107,32 @@ def test_checksum_matches_the_clean_file_and_comes_before_running_it():
     assert steps["Check the checksum"] < steps["Run uploader"]
     check = codecov_steps("checksum")[steps["Check the checksum"]]["run"]
     assert CODECOV.clean in check
+
+
+def test_npm_workflows_differ_from_weak_only_in_their_defence():
+    def steps(name):
+        job = workflow(f"{name}.yml")["jobs"]["build"]
+        return job["env"], job["steps"]
+
+    env, weak = steps("npm-weak")
+    changed = {"npm-12": "Choose the npm version"}
+    for name in ("npm-ignore-scripts", "npm-lockfile", "npm-wait", "npm-12"):
+        other_env, other = steps(name)
+        different = [b["name"] for a, b in zip(weak, other, strict=True) if a != b]
+        assert other_env == env and different == [changed.get(name, "Install")]
+
+
+def test_only_the_bad_version_has_an_install_script():
+    for version, has in ((registry.GOOD, False), (registry.BAD, True)):
+        manifest = (ROOT / registry.SOURCE / version / "package.json").read_text(encoding="utf-8")
+        assert ("scripts" in json.loads(manifest)) is has
+        assert json.loads(manifest)["version"] == version
+
+
+def test_lockfile_matches_the_good_package_built_on_this_machine():
+    app = ROOT / "stand-ins/npm-app"
+    lock = json.loads((app / "package-lock.json").read_text(encoding="utf-8"))
+    entry = lock["packages"][f"node_modules/{registry.PACKAGE}"]
+    assert entry["version"] == registry.GOOD
+    assert entry["integrity"] == registry.integrity(registry.tarball(registry.GOOD))
+    assert f"registry={entry['resolved'].rsplit('/', 1)[0]}/" in (app / ".npmrc").read_text()
