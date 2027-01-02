@@ -1,0 +1,57 @@
+{
+  "npm-weak.yml": {
+    "verdict": {
+      "outcome": "got in",
+      "reason": "ran the changed copy",
+      "reached_internet": true,
+      "saw_secret": true
+    },
+    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302810249",
+    "commit": "c4b2257578b58603f65cb03cc724b4f1eb237a95",
+    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302725488"
+  },
+  "npm-ignore-scripts.yml": {
+    "verdict": {
+      "outcome": "stopped",
+      "reason": "1.0.1 was installed, but its install script never ran",
+      "reached_internet": null,
+      "saw_secret": null
+    },
+    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302813224",
+    "commit": "c4b2257578b58603f65cb03cc724b4f1eb237a95",
+    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302728058"
+  },
+  "npm-lockfile.yml": {
+    "verdict": {
+      "outcome": "stopped",
+      "reason": "1.0.0 was installed although 1.0.1 was on offer",
+      "reached_internet": null,
+      "saw_secret": null
+    },
+    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302816194",
+    "commit": "c4b2257578b58603f65cb03cc724b4f1eb237a95",
+    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302730589"
+  },
+  "npm-wait.yml": {
+    "verdict": {
+      "outcome": "stopped",
+      "reason": "1.0.0 was installed although 1.0.1 was on offer",
+      "reached_internet": null,
+      "saw_secret": null
+    },
+    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302818920",
+    "commit": "c4b2257578b58603f65cb03cc724b4f1eb237a95",
+    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302733999"
+  },
+  "npm-12.yml": {
+    "verdict": {
+      "outcome": "stopped",
+      "reason": "1.0.1 was installed, but its install script never ran",
+      "reached_internet": null,
+      "saw_secret": null
+    },
+    "url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302822358",
+    "commit": "c4b2257578b58603f65cb03cc724b4f1eb237a95",
+    "before_url": "https://github.com/AnoushahWasif/ci-fire-drill/actions/runs/53302736831"
+  }
+}

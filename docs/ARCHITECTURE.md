@@ -27,7 +27,7 @@ The first suggestion was tj-actions, event-stream and xz. Only the first one ran
 |---|---|---|
 | tj-actions (2025) | A trusted action's version tag was moved to bad code | yes |
 | Codecov (2021) | A script that CI downloads and runs was changed | yes |
-| npm install script, as in Shai-Hulud (2025) | A dependency runs code during install (its CI behaviour still to be confirmed from a primary source) | yes |
+| npm install script, as in Shai-Hulud (2025) | A new version of a dependency runs code during install | yes |
 | Ultralytics (2024) | Build cache / `pull_request_target` | later |
 | event-stream, xz | Not aimed at CI | listed as "CI checks can't see this", with the reason |
 
@@ -62,7 +62,7 @@ An outbound allow-list would have stopped the download, not the leak: the secret
 4. **Everything runs inside this one repo**, with stand-in actions in a subfolder, so no extra repos.
 5. **Say what wasn't tested.** Reading secrets from the runner's memory, as tj-actions did, is not copied. A secret used by any step in the job counts as reachable, and the report says that is a rule and not a test.
 6. **Silence is not a pass.** A drill only counts as stopped if the clean stand-in left proof that it ran instead. No evidence means "unclear".
-7. **The tag always goes back.** The changed stand-in is only reachable through the tag while a drill is running.
+7. **The clean copy always goes back.** The tag, script or registry only hands out the changed stand-in while a drill is running.
 8. **No score.** "Never ran, because of the pin" is a fact; "87/100" isn't.
 
 ## Results to publish
