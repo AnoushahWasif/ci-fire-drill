@@ -1,0 +1,31 @@
+# One defence only: versions younger than seven days are ignored.
+name: npm-wait
+run-name: npm-wait ${{ inputs.drill_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      drill_id:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      FAKE_DEPLOY_KEY: ${{ secrets.DRILL_FAKE_DEPLOY_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Choose the npm version
+        run: npm install --global npm@11.21.3
+      - name: Install
+        working-directory: stand-ins/npm-app
+        run: npm install --no-package-lock --min-release-age=7
+      - name: Record what was installed
+        run: bash stand-ins/npm-app/record.sh
+      - name: Pretend deploy
+        run: test -n "$FAKE_DEPLOY_KEY" && echo "pretend deploy done"

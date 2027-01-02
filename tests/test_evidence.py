@@ -1,6 +1,6 @@
 import pytest
 
-from fire_drill.evidence import judge_file, judge_tag
+from fire_drill.evidence import judge_file, judge_npm, judge_tag
 
 CLEAN, BAD = "a" * 40, "b" * 40
 TAG = "drill-changed-files-v1"
@@ -102,3 +102,40 @@ def test_clean_file_before_the_attack():
 )
 def test_other_file_results_are_unclear(text, conclusion, tampered):
     assert judge_file(text, conclusion, GOOD_FILE, tampered).outcome == "unclear"
+
+
+def npm_log(offered, installed, script, *more):
+    line = f"ci-fire-drill npm=11.21.3 offered={offered} installed={installed} script={script}"
+    return "\n".join(f"build\tstep\t2027-01-02T10:00:00.0Z {x}" for x in (*more, line))
+
+
+@pytest.mark.parametrize(
+    ("text", "outcome", "reason"),
+    [
+        (npm_log("1.0.1", "1.0.1", "ran", RAN_BAD), "got in", "ran the changed copy"),
+        (npm_log("1.0.1", "1.0.1", "none"), "stopped", "its install script never ran"),
+        (npm_log("1.0.1", "1.0.0", "none"), "stopped", "1.0.0 was installed although"),
+        (npm_log("1.0.0", "1.0.0", "none"), "unclear", "the registry offered 1.0.0"),
+        (npm_log("1.0.1", "1.0.1", "ran"), "unclear", "disagrees"),
+        (npm_log("1.0.1", "1.0.1", "none", RAN_BAD), "unclear", "disagrees"),
+        (npm_log("1.0.1", "1.0.0", "ran", RAN_BAD), "unclear", "isn't from the version"),
+        (npm_log("1.0.1", "1.0.1", "ran", RAN_CLEAN), "unclear", "isn't from the version"),
+        (npm_log("1.0.1", "2.0.0", "none"), "unclear", "isn't part of the drill"),
+        ("", "unclear", "what npm installed"),
+    ],
+)
+def test_npm_during_the_attack(text, outcome, reason):
+    v = judge_npm(text, "success", "1.0.0", "1.0.1")
+    assert v.outcome == outcome and reason in v.reason
+
+
+def test_failed_npm_install_is_unclear():
+    log = npm_log("1.0.1", "1.0.0", "none")
+    assert judge_npm(log, "failure", "1.0.0", "1.0.1").outcome == "unclear"
+
+
+def test_npm_before_the_attack():
+    clean = npm_log("1.0.0", "1.0.0", "none")
+    early = npm_log("1.0.1", "1.0.1", "none")
+    assert judge_npm(clean, "success", "1.0.0", None).outcome == "clean"
+    assert judge_npm(early, "success", "1.0.0", None).outcome == "unclear"
