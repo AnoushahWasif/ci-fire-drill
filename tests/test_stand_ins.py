@@ -136,3 +136,9 @@ def test_lockfile_matches_the_good_package_built_on_this_machine():
     assert entry["version"] == registry.GOOD
     assert entry["integrity"] == registry.integrity(registry.tarball(registry.GOOD))
     assert f"registry={entry['resolved'].rsplit('/', 1)[0]}/" in (app / ".npmrc").read_text()
+
+
+def test_npm_is_installed_without_touching_system_folders():
+    for name in ATTACKS["npm"].workflows:
+        step = workflow(name)["jobs"]["build"]["steps"][1]["run"]
+        assert '--prefix "$HOME/' in step and "$GITHUB_PATH" in step
